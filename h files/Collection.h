@@ -30,6 +30,7 @@ public:
 
     int getCount() const;
     void clear();
+    void swap(Collection& other) noexcept;
     void print(std::ostream& out) const;
 };
 
@@ -90,6 +91,13 @@ void Collection<T>::clear() {
     data = std::make_unique<std::unique_ptr<T>[]>(START_CAPACITY);
     capacity = START_CAPACITY;
     count = 0;
+}
+
+template <typename T>
+void Collection<T>::swap(Collection& other) noexcept {
+    data.swap(other.data);
+    std::swap(count, other.count);
+    std::swap(capacity, other.capacity);
 }
 
 template <typename T>
