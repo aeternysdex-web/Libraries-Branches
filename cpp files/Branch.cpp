@@ -84,10 +84,10 @@ void Branch::printTerms(const Collection<T>& list) const {
 }
 
 
-LibraryItem* Branch::findItemById(int id) {
-    LibraryItem* item = findById(books, id);
-    if (item == nullptr) item = findById(newspapers, id);
-    if (item == nullptr) item = findById(magazines, id);
+LibraryItem* Branch::findItemById(int itemId) {
+    LibraryItem* item = findById(books, itemId);
+    if (item == nullptr) item = findById(newspapers, itemId);
+    if (item == nullptr) item = findById(magazines, itemId);
     return item;
 }
 
@@ -164,12 +164,12 @@ Branch& Branch::operator+=(const Magazine& magazine) {
     return *this;
 }
 
-Branch& Branch::operator-=(int id) {
+Branch& Branch::operator-=(int itemId) {
     if (getItemsCount() == 0) {
         throw InvalidOperationException(format("нельзя удалить издание: филиал \"{}\" пуст", name));
     }
-    if (removeById(books, id, name) || removeById(newspapers, id, name) || removeById(magazines, id, name)) {
+    if (removeById(books, itemId, name) || removeById(newspapers, itemId, name) || removeById(magazines, itemId, name)) {
         return *this;
     }
-    throw ObjectNotFoundException(format("издание с ID {} не найдено в филиале \"{}\"", id, name));
+    throw ObjectNotFoundException(format("издание с ID {} не найдено в филиале \"{}\"", itemId, name));
 }
