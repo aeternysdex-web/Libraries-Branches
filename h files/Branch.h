@@ -9,6 +9,7 @@
 
 class Branch {
 private:
+    int id;
     std::string name;
     int capacity;
 
@@ -28,11 +29,12 @@ private:
     void printTerms(const Collection<T>& list) const;
 
 public:
-    Branch(const std::string& branchName, int branchCapacity);
+    Branch(int branchId, const std::string& branchName, int branchCapacity);
 
     LibraryItem* findItemById(int id);
 
     bool isFull() const;
+    int getId() const;
     std::string getName() const;
     int getCapacity() const;
     int getItemsCount() const;
