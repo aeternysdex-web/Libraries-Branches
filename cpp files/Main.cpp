@@ -457,14 +457,6 @@ void runMenuStep(Collection<Branch>& branches, Logger& logger, int& choice) {
         cout << "Ошибка библиотеки: " << e.what() << "\n";
         logger.write("ERROR", e.what());
     }
-    catch (const exception& e) {
-        cout << "Непредвиденная ошибка: " << e.what() << "\n";
-        logger.write("ERROR", e.what());
-    }
-    catch (...) {
-        cout << "Неизвестная ошибка.\n";
-        logger.write("ERROR", "Неизвестная ошибка");
-    }
 }
 
 int main() {
