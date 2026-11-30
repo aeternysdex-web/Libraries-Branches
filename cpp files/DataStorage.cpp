@@ -8,6 +8,7 @@
 #include "FileOpenException.h"
 #include "FileIOException.h"
 #include "FileFormatException.h"
+#include <charconv>
 #include <fstream>
 #include <sstream>
 #include <format>
@@ -30,11 +31,10 @@ namespace {
     // ================= Проверка перед записью =================
 
     void checkText(const string& text, const string& fieldName) {
-        bool bad = text.find(SEPARATOR) != string::npos
-            || text.find('\n') != string::npos
-            || text.find('\r') != string::npos;
+        const string forbidden = string(1, SEPARATOR) + "\n\r";
+        bool bad = text.find_first_of(forbidden) != string::npos;
         if (bad) {
-            throw InvalidDataException(format("в поле \"{}\" нельзя использовать ';' и перевод строки: \"{}\"", fieldName, text));
+            throw InvalidDataException(format(R"(в поле "{}" нельзя использовать ';' и перевод строки: "{}")", fieldName, text));
         }
     }
 
@@ -162,15 +162,15 @@ namespace {
     }
 
     int toInt(const Reader& reader, const string& text, const string& fieldName) {
-        try {
-            size_t pos = 0;
-            int value = stoi(text, &pos);
-            if (pos == text.size()) return value;
+        int value = 0;
+        const char* begin = text.data();
+        const char* end = begin + text.size();
+        auto [pos, error] = from_chars(begin, end, value);
+        if (error != errc() || pos != end) {
+            throw FileFormatException(reader.lineNumber,
+                format(R"(поле "{}" должно быть числом, а не "{}")", fieldName, text));
         }
-        catch (const exception&) {
-        }
-        throw FileFormatException(reader.lineNumber,
-            format("поле \"{}\" должно быть числом, а не \"{}\"", fieldName, text));
+        return value;
     }
 
     int toPositive(const Reader& reader, const string& text, const string& fieldName) {
