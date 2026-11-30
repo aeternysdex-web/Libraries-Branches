@@ -27,8 +27,8 @@ namespace {
     }
 }
 
-Branch::Branch(const string& branchName, int branchCapacity)
-    : name(branchName), capacity(branchCapacity) {
+Branch::Branch(int branchId, const string& branchName, int branchCapacity)
+    : id(branchId), name(branchName), capacity(branchCapacity) {
     if (branchName.empty()) throw InvalidDataException("название филиала не может быть пустым");
     if (branchCapacity <= 0) throw InvalidDataException("вместимость филиала должна быть больше 0");
 }
@@ -92,6 +92,7 @@ LibraryItem* Branch::findItemById(int id) {
 }
 
 bool Branch::isFull() const { return getItemsCount() >= capacity; }
+int Branch::getId() const { return id; }
 string Branch::getName() const { return name; }
 int Branch::getCapacity() const { return capacity; }
 
@@ -138,7 +139,6 @@ Branch& Branch::operator+=(const Book& book) {
         throw DuplicateException(format("издание с ID {} уже есть в филиале \"{}\"", book.getId(), name));
     }
     books.add(make_unique<Book>(book));
-    cout << "Добавлено: [" << book.getType() << "] \"" << book.getTitle() << "\" в филиал \"" << name << "\".\n";
     return *this;
 }
 
@@ -150,7 +150,6 @@ Branch& Branch::operator+=(const Newspaper& paper) {
         throw DuplicateException(format("издание с ID {} уже есть в филиале \"{}\"", paper.getId(), name));
     }
     newspapers.add(make_unique<Newspaper>(paper));
-    cout << "Добавлено: [" << paper.getType() << "] \"" << paper.getTitle() << "\" в филиал \"" << name << "\".\n";
     return *this;
 }
 
@@ -162,7 +161,6 @@ Branch& Branch::operator+=(const Magazine& magazine) {
         throw DuplicateException(format("издание с ID {} уже есть в филиале \"{}\"", magazine.getId(), name));
     }
     magazines.add(make_unique<Magazine>(magazine));
-    cout << "Добавлено: [" << magazine.getType() << "] \"" << magazine.getTitle() << "\" в филиал \"" << name << "\".\n";
     return *this;
 }
 
