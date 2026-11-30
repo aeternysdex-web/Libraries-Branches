@@ -1,4 +1,3 @@
-
 #include <iomanip>
 #include <format>
 #include <iostream>
@@ -381,6 +380,93 @@ void printMenu() {
     cout << "=====================================\n";
 }
 
+void executeChoice(int choice, Collection<Branch>& branches, Logger& logger) {
+    switch (choice) {
+    case 1: showBranches(branches); break;
+    case 2: showItemInfo(branches); break;
+    case 3: addItem(branches, logger); break;
+    case 4: deleteItem(branches, logger); break;
+    case 5: showUpToYear(branches); break;
+    case 6: showAfterYear(branches); break;
+    case 7: showLoanTerms(branches); break;
+    case 8: useBookMethod(branches); break;
+    case 9: useNewspaperMethod(branches); break;
+    case 10: useMagazineMethod(branches); break;
+    case 11: useInheritedSetter(branches, logger); break;
+    case 12: payForLoss(branches); break;
+    case 13: showBooksToFinish(branches); break;
+    case 14: showNewspapersToTakeHome(branches); break;
+    case 15: showMagazinesForAudience(branches); break;
+    case 16: deleteBranch(branches, logger); break;
+    case 17: saveState(branches, logger); break;
+    case 18: loadState(branches, logger); break;
+    case 19: makeReport(branches, logger); break;
+    case 0: cout << "Завершение работы.\n"; break;
+    default: cout << "Такого пункта меню нет.\n";
+    }
+}
+
+// Один шаг меню: показать меню, выполнить пункт, обработать ошибки
+void runMenuStep(Collection<Branch>& branches, Logger& logger, int& choice) {
+    try {
+        printMenu();
+        choice = readInt("Выберите пункт меню: ");
+        executeChoice(choice, branches, logger);
+    }
+    catch (const InvalidDataException& e) {
+        cout << "Проверьте введённые данные. " << e.what() << "\n";
+        logger.write("ERROR", e.what());
+    }
+    catch (const LimitExceededException& e) {
+        cout << "Лимит исчерпан, освободите место или выберите другой филиал. " << e.what() << "\n";
+        logger.write("ERROR", e.what());
+    }
+    catch (const DuplicateException& e) {
+        cout << "Укажите другой ID. " << e.what() << "\n";
+        logger.write("ERROR", e.what());
+    }
+    catch (const ObjectNotFoundException& e) {
+        cout << "Посмотрите список изданий (пункт 1) и проверьте ID. " << e.what() << "\n";
+        logger.write("ERROR", e.what());
+    }
+    catch (const OutOfRangeException& e) {
+        cout << "Выберите значение из допустимого диапазона. " << e.what() << "\n";
+        logger.write("ERROR", e.what());
+    }
+    catch (const InvalidOperationException& e) {
+        cout << "Эту операцию сейчас выполнить нельзя. " << e.what() << "\n";
+        logger.write("ERROR", e.what());
+    }
+    catch (const RelationException& e) {
+        cout << "Сначала уберите связанные объекты. " << e.what() << "\n";
+        logger.write("ERROR", e.what());
+    }
+    catch (const FileOpenException& e) {
+        cout << "Проверьте имя файла и права доступа. " << e.what() << "\n";
+        logger.write("ERROR", e.what());
+    }
+    catch (const FileIOException& e) {
+        cout << "Проверьте свободное место на диске и права доступа. " << e.what() << "\n";
+        logger.write("ERROR", e.what());
+    }
+    catch (const FileFormatException& e) {
+        cout << "Файл повреждён или изменён вручную, исправьте его. " << e.what() << "\n";
+        logger.write("ERROR", e.what());
+    }
+    catch (const LibraryException& e) {
+        cout << "Ошибка библиотеки: " << e.what() << "\n";
+        logger.write("ERROR", e.what());
+    }
+    catch (const exception& e) {
+        cout << "Непредвиденная ошибка: " << e.what() << "\n";
+        logger.write("ERROR", e.what());
+    }
+    catch (...) {
+        cout << "Неизвестная ошибка.\n";
+        logger.write("ERROR", "Неизвестная ошибка");
+    }
+}
+
 int main() {
     cout << fixed << setprecision(2);
 
@@ -395,85 +481,7 @@ int main() {
 
     int choice = -1;
     do {
-        try {
-            printMenu();
-            choice = readInt("Выберите пункт меню: ");
-            switch (choice) {
-            case 1: showBranches(branches); break;
-            case 2: showItemInfo(branches); break;
-            case 3: addItem(branches, logger); break;
-            case 4: deleteItem(branches, logger); break;
-            case 5: showUpToYear(branches); break;
-            case 6: showAfterYear(branches); break;
-            case 7: showLoanTerms(branches); break;
-            case 8: useBookMethod(branches); break;
-            case 9: useNewspaperMethod(branches); break;
-            case 10: useMagazineMethod(branches); break;
-            case 11: useInheritedSetter(branches, logger); break;
-            case 12: payForLoss(branches); break;
-            case 13: showBooksToFinish(branches); break;
-            case 14: showNewspapersToTakeHome(branches); break;
-            case 15: showMagazinesForAudience(branches); break;
-            case 16: deleteBranch(branches, logger); break;
-            case 17: saveState(branches, logger); break;
-            case 18: loadState(branches, logger); break;
-            case 19: makeReport(branches, logger); break;
-            case 0: cout << "Завершение работы.\n"; break;
-            default: cout << "Такого пункта меню нет.\n";
-            }
-        }
-        catch (const InvalidDataException& e) {
-            cout << "Проверьте введённые данные. " << e.what() << "\n";
-            logger.write("ERROR", e.what());
-        }
-        catch (const LimitExceededException& e) {
-            cout << "Лимит исчерпан, освободите место или выберите другой филиал. " << e.what() << "\n";
-            logger.write("ERROR", e.what());
-        }
-        catch (const DuplicateException& e) {
-            cout << "Укажите другой ID. " << e.what() << "\n";
-            logger.write("ERROR", e.what());
-        }
-        catch (const ObjectNotFoundException& e) {
-            cout << "Посмотрите список изданий (пункт 1) и проверьте ID. " << e.what() << "\n";
-            logger.write("ERROR", e.what());
-        }
-        catch (const OutOfRangeException& e) {
-            cout << "Выберите значение из допустимого диапазона. " << e.what() << "\n";
-            logger.write("ERROR", e.what());
-        }
-        catch (const InvalidOperationException& e) {
-            cout << "Эту операцию сейчас выполнить нельзя. " << e.what() << "\n";
-            logger.write("ERROR", e.what());
-        }
-        catch (const RelationException& e) {
-            cout << "Сначала уберите связанные объекты. " << e.what() << "\n";
-            logger.write("ERROR", e.what());
-        }
-        catch (const FileOpenException& e) {
-            cout << "Проверьте имя файла и права доступа. " << e.what() << "\n";
-            logger.write("ERROR", e.what());
-        }
-        catch (const FileIOException& e) {
-            cout << "Проверьте свободное место на диске и права доступа. " << e.what() << "\n";
-            logger.write("ERROR", e.what());
-        }
-        catch (const FileFormatException& e) {
-            cout << "Файл повреждён или изменён вручную, исправьте его. " << e.what() << "\n";
-            logger.write("ERROR", e.what());
-        }
-        catch (const LibraryException& e) {
-            cout << "Ошибка библиотеки: " << e.what() << "\n";
-            logger.write("ERROR", e.what());
-        }
-        catch (const exception& e) {
-            cout << "Непредвиденная ошибка: " << e.what() << "\n";
-            logger.write("ERROR", e.what());
-        }
-        catch (...) {
-            cout << "Неизвестная ошибка.\n";
-            logger.write("ERROR", "Неизвестная ошибка");
-        }
+        runMenuStep(branches, logger, choice);
     } while (choice != 0);
 
     logger.write("EXIT", "Программа завершена");
