@@ -31,7 +31,7 @@ private:
 public:
     Branch(int branchId, const std::string& branchName, int branchCapacity);
 
-    LibraryItem* findItemById(int id);
+    LibraryItem* findItemById(int itemId);
 
     bool isFull() const;
     int getId() const;
@@ -51,7 +51,7 @@ public:
     Branch& operator+=(const Book& book);
     Branch& operator+=(const Newspaper& paper);
     Branch& operator+=(const Magazine& magazine);
-    Branch& operator-=(int id);
+    Branch& operator-=(int itemId);
 
     friend std::ostream& operator<<(std::ostream& out, const Branch& branch) {
         out << branch.name << " (изданий: " << branch.getItemsCount()
