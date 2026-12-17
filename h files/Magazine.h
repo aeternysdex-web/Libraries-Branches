@@ -1,4 +1,6 @@
 #pragma once
+#include <array>
+#include <string_view>
 
 #include "LibraryItem.h"
 
@@ -24,6 +26,8 @@ public:
     double calculateLossCost(int currentYear, std::ostream& out) const override;
 
     bool suitableFor(std::string_view audience) const;
+
+    static const std::array<std::string_view, 4>& getAudiences();
 
     static std::string chooseAudience(std::istream& in);
 
