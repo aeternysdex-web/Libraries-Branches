@@ -1,30 +1,36 @@
-#include <iomanip>
+#include <algorithm>
 #include <format>
+#include <fstream>
+#include <iomanip>
 #include <iostream>
+#include <memory>
 #include <string>
+#include <vector>
 #include "Book.h"
 #include "Branch.h"
-#include "Collection.h"
+#include "DataStorage.h"
+#include "DuplicateException.h"
+#include "FileFormatException.h"
+#include "FileIOException.h"
+#include "FileOpenException.h"
+#include "InvalidDataException.h"
+#include "InvalidOperationException.h"
+#include "LibraryAnalytics.h"
+#include "LibraryException.h"
 #include "LibraryItem.h"
+#include "LibraryTemplates.h"
+#include "LimitExceededException.h"
+#include "Logger.h"
 #include "Magazine.h"
 #include "Newspaper.h"
-#include "LibraryException.h"
-#include "InvalidDataException.h"
-#include "LimitExceededException.h"
-#include "DuplicateException.h"
 #include "ObjectNotFoundException.h"
 #include "OutOfRangeException.h"
-#include "InvalidOperationException.h"
 #include "RelationException.h"
-#include "FileOpenException.h"
-#include "FileIOException.h"
-#include "FileFormatException.h"
-#include "DataStorage.h"
-#include "Logger.h"
 #include "ReportWriter.h"
-#include <fstream>
 
 using namespace std;
+using BranchList = vector<unique_ptr<Branch>>;
+
 const int CURRENT_YEAR = 2026;
 const string DATA_FILE = "library_data.txt";
 const string LOG_FILE = "library.log";
@@ -35,37 +41,44 @@ int readInt(const string& prompt) {
     return readNumber(cin);
 }
 
-void printBranches(const Collection<Branch>& branches) {
-    branches.print(cout);
-}
-
-void showBranches(const Collection<Branch>& branches) {
-    for (int i = 0; i < branches.getCount(); ++i) {
-        branches.get(i)->printCatalog();
+void printBranches(const BranchList& branches) {
+    if (branches.empty()) {
+        cout << "(коллекция пуста)\n";
+        return;
+    }
+    for (size_t i = 0; i < branches.size(); ++i) {
+        cout << i + 1 << ". " << *branches[i] << "\n";
     }
 }
 
-LibraryItem* findItem(const Collection<Branch>& branches, int id) {
-    for (int i = 0; i < branches.getCount(); ++i) {
-        LibraryItem* item = branches.get(i)->findItemById(id);
-        if (item != nullptr) return item;
+void showBranches(const BranchList& branches) {
+    for_each(branches.begin(), branches.end(), [](const unique_ptr<Branch>& b) {
+        b->printCatalog();
+        });
+}
+
+LibraryItem* findItem(const BranchList& branches, int id) {
+    for (const auto& branch : branches) {
+        if (LibraryItem* item = branch->findItemById(id)) {
+            return item;
+        }
     }
     return nullptr;
 }
 
-Book* findBook(const Collection<Branch>& branches, int id) {
+Book* findBook(const BranchList& branches, int id) {
     return dynamic_cast<Book*>(findItem(branches, id));
 }
 
-Newspaper* findNewspaper(const Collection<Branch>& branches, int id) {
+Newspaper* findNewspaper(const BranchList& branches, int id) {
     return dynamic_cast<Newspaper*>(findItem(branches, id));
 }
 
-Magazine* findMagazine(const Collection<Branch>& branches, int id) {
+Magazine* findMagazine(const BranchList& branches, int id) {
     return dynamic_cast<Magazine*>(findItem(branches, id));
 }
 
-void printFullInfo(const Collection<Branch>& branches, int id) {
+void printFullInfo(const BranchList& branches, int id) {
     const LibraryItem* item = findItem(branches, id);
     if (item == nullptr) {
         throw ObjectNotFoundException(format("издание с ID {} не найдено", id));
@@ -73,7 +86,7 @@ void printFullInfo(const Collection<Branch>& branches, int id) {
     cout << "Тип: " << item->getType() << "\n" << *item;
 }
 
-void showItemInfo(const Collection<Branch>& branches) {
+void showItemInfo(const BranchList& branches) {
     showBranches(branches);
     int id = readInt("Введите ID издания: ");
     printFullInfo(branches, id);
@@ -86,7 +99,7 @@ void reportAdded(const LibraryItem& item, const Branch& branch, Logger& logger) 
         item.getType(), item.getId(), item.getTitle(), branch.getName()));
 }
 
-void addItem(const Collection<Branch>& branches, Logger& logger) {
+void addItem(const BranchList& branches, Logger& logger) {
     cout << "Что добавить? 1 - книга, 2 - газета, 3 - журнал: ";
     int type = readNumber(cin);
     if (type < 1 || type > 3) {
@@ -95,10 +108,10 @@ void addItem(const Collection<Branch>& branches, Logger& logger) {
     cout << "В какой филиал добавить?\n";
     printBranches(branches);
     int choice = readInt("Номер филиала: ");
-    if (choice < 1 || choice > branches.getCount()) {
-        throw OutOfRangeException(format("номер филиала {} вне диапазона 1..{}", choice, branches.getCount()));
+    if (choice < 1 || choice > static_cast<int>(branches.size())) {
+        throw OutOfRangeException(format("номер филиала {} вне диапазона 1..{}", choice, branches.size()));
     }
-    Branch& branch = *branches.get(choice - 1);
+    Branch& branch = *branches[static_cast<size_t>(choice - 1)];
 
     int id = readInt("Инвентарный номер (ID): ");
     if (id <= 0) {
@@ -128,13 +141,13 @@ void addItem(const Collection<Branch>& branches, Logger& logger) {
     }
 }
 
-void deleteItem(const Collection<Branch>& branches, Logger& logger) {
+void deleteItem(const BranchList& branches, Logger& logger) {
     printBranches(branches);
     int choice = readInt("Из какого филиала удалить издание: ");
-    if (choice < 1 || choice > branches.getCount()) {
-        throw OutOfRangeException(format("номер филиала {} вне диапазона 1..{}", choice, branches.getCount()));
+    if (choice < 1 || choice > static_cast<int>(branches.size())) {
+        throw OutOfRangeException(format("номер филиала {} вне диапазона 1..{}", choice, branches.size()));
     }
-    Branch& branch = *branches.get(choice - 1);
+    Branch& branch = *branches[static_cast<size_t>(choice - 1)];
     branch.printCatalog();
     int id = readInt("Введите ID издания для удаления: ");
     const LibraryItem* item = branch.findItemById(id);
@@ -146,37 +159,35 @@ void deleteItem(const Collection<Branch>& branches, Logger& logger) {
     logger.write("REMOVE_ITEM", description);
 }
 
-void showUpToYear(const Collection<Branch>& branches) {
+void showUpToYear(const BranchList& branches) {
     int year = readInt("Введите год: ");
-    Book ref(0, "", year, "", "", 0);
     int total = 0;
-    for (int i = 0; i < branches.getCount(); ++i) {
-        total += branches.get(i)->printItemsUpToYear(ref);
+    for (const auto& branch : branches) {
+        total += branch->printItemsUpToYear(year);
     }
     if (total == 0) {
         cout << "Таких изданий нет.\n";
     }
 }
 
-void showAfterYear(const Collection<Branch>& branches) {
+void showAfterYear(const BranchList& branches) {
     int year = readInt("Введите год: ");
-    Book ref(0, "", year, "", "", 0);
     int total = 0;
-    for (int i = 0; i < branches.getCount(); ++i) {
-        total += branches.get(i)->printItemsAfterYear(ref);
+    for (const auto& branch : branches) {
+        total += branch->printItemsAfterYear(year);
     }
     if (total == 0) {
         cout << "Таких изданий нет.\n";
     }
 }
 
-void showLoanTerms(const Collection<Branch>& branches) {
-    for (int i = 0; i < branches.getCount(); ++i) {
-        branches.get(i)->printLoanTerms();
-    }
+void showLoanTerms(const BranchList& branches) {
+    for_each(branches.begin(), branches.end(), [](const unique_ptr<Branch>& b) {
+        b->printLoanTerms();
+        });
 }
 
-void useBookMethod(const Collection<Branch>& branches) {
+void useBookMethod(const BranchList& branches) {
     showBranches(branches);
     int id = readInt("Введите ID книги: ");
     const Book* book = findBook(branches, id);
@@ -192,7 +203,7 @@ void useBookMethod(const Collection<Branch>& branches) {
     }
 }
 
-void useNewspaperMethod(const Collection<Branch>& branches) {
+void useNewspaperMethod(const BranchList& branches) {
     showBranches(branches);
     int id = readInt("Введите ID газеты: ");
     const Newspaper* paper = findNewspaper(branches, id);
@@ -207,14 +218,14 @@ void useNewspaperMethod(const Collection<Branch>& branches) {
     }
 }
 
-void useMagazineMethod(const Collection<Branch>& branches) {
+void useMagazineMethod(const BranchList& branches) {
     showBranches(branches);
     int id = readInt("Введите ID журнала: ");
     const Magazine* magazine = findMagazine(branches, id);
     if (magazine == nullptr) {
         throw ObjectNotFoundException(format("журнал с ID {} не найден", id));
     }
-    string audience = Magazine::chooseAudience(cin); // выбор из 4 вариантов
+    string audience = Magazine::chooseAudience(cin);
     if (magazine->suitableFor(audience)) {
         cout << "Журнал подходит для этой аудитории.\n";
     }
@@ -223,7 +234,7 @@ void useMagazineMethod(const Collection<Branch>& branches) {
     }
 }
 
-void useInheritedSetter(const Collection<Branch>& branches, Logger& logger) {
+void useInheritedSetter(const BranchList& branches, Logger& logger) {
     cout << "Изменение названия (setTitle() объявлен в LibraryItem и работает для любого издания).\n";
     showBranches(branches);
     int id = readInt("Введите ID издания: ");
@@ -241,14 +252,13 @@ void useInheritedSetter(const Collection<Branch>& branches, Logger& logger) {
     printFullInfo(branches, id);
 }
 
-//расчёт выплаты за утерю
 void printLossPayment(const LibraryItem& item) {
     cout << "\n" << item.getType() << " \"" << item.getTitle() << "\":\n";
     double pay = item.calculateLossCost(CURRENT_YEAR, cout);
     cout << ">>> К оплате: " << pay << " руб.\n";
 }
 
-void payForLoss(const Collection<Branch>& branches) {
+void payForLoss(const BranchList& branches) {
     showBranches(branches);
     int id = readInt("Введите ID издания: ");
     const LibraryItem* item = findItem(branches, id);
@@ -258,84 +268,135 @@ void payForLoss(const Collection<Branch>& branches) {
     printLossPayment(*item);
 }
 
-
-void showBooksToFinish(const Collection<Branch>& branches) {
+void showBooksToFinish(const BranchList& branches) {
     int pages = readInt("Сколько страниц в день читает читатель: ");
     int total = 0;
-    for (int i = 0; i < branches.getCount(); ++i) {
-        const Branch& branch = *branches.get(i);
-        cout << "--- " << branch.getName() << " ---\n";
-        total += printIf(branch.getBooks(),
-            [pages](const Book& book) { return book.canFinishInLoanPeriod(pages); }, cout);
+    for (const auto& branch : branches) {
+        cout << "--- " << branch->getName() << " ---\n";
+        auto books = collectByType<Book>(*branch);
+        auto matched = filterPointers(books, [pages](const Book* b) { return b->canFinishInLoanPeriod(pages); });
+        for_each(matched.begin(), matched.end(), [](const Book* b) { cout << *b << "\n"; });
+        total += static_cast<int>(matched.size());
     }
     if (total == 0) {
         cout << "Таких книг нет.\n";
     }
 }
 
-void showNewspapersToTakeHome(const Collection<Branch>& branches) {
+void showNewspapersToTakeHome(const BranchList& branches) {
     int total = 0;
-    for (int i = 0; i < branches.getCount(); ++i) {
-        const Branch& branch = *branches.get(i);
-        cout << "--- " << branch.getName() << " ---\n";
-        total += printIf(branch.getNewspapers(),
-            [](const Newspaper& paper) { return paper.canTakeHome(CURRENT_YEAR); }, cout);
+    for (const auto& branch : branches) {
+        cout << "--- " << branch->getName() << " ---\n";
+        auto papers = collectByType<Newspaper>(*branch);
+        auto matched = filterPointers(papers, [](const Newspaper* p) { return p->canTakeHome(CURRENT_YEAR); });
+        for_each(matched.begin(), matched.end(), [](const Newspaper* p) { cout << *p << "\n"; });
+        total += static_cast<int>(matched.size());
     }
     if (total == 0) {
         cout << "Таких газет нет.\n";
     }
 }
 
-void showMagazinesForAudience(const Collection<Branch>& branches) {
+void showMagazinesForAudience(const BranchList& branches) {
     string audience = Magazine::chooseAudience(cin);
     int total = 0;
-    for (int i = 0; i < branches.getCount(); ++i) {
-        const Branch& branch = *branches.get(i);
-        cout << "--- " << branch.getName() << " ---\n";
-        total += printIf(branch.getMagazines(),
-            [&audience](const Magazine& magazine) { return magazine.suitableFor(audience); }, cout);
+    for (const auto& branch : branches) {
+        cout << "--- " << branch->getName() << " ---\n";
+        auto mags = collectByType<Magazine>(*branch);
+        auto matched = filterPointers(mags, [&audience](const Magazine* m) { return m->suitableFor(audience); });
+        for_each(matched.begin(), matched.end(), [](const Magazine* m) { cout << *m << "\n"; });
+        total += static_cast<int>(matched.size());
     }
     if (total == 0) {
         cout << "Таких журналов нет.\n";
     }
 }
 
-void deleteBranch(Collection<Branch>& branches, Logger& logger) {
+void deleteBranch(BranchList& branches, Logger& logger) {
     printBranches(branches);
     int choice = readInt("Какой филиал удалить: ");
-    if (choice < 1 || choice > branches.getCount()) {
-        throw OutOfRangeException(format("номер филиала {} вне диапазона 1..{}", choice, branches.getCount()));
+    if (choice < 1 || choice > static_cast<int>(branches.size())) {
+        throw OutOfRangeException(format("номер филиала {} вне диапазона 1..{}", choice, branches.size()));
     }
-    const Branch& branch = *branches.get(choice - 1);
+    size_t idx = static_cast<size_t>(choice - 1);
+    const Branch& branch = *branches[idx];
     if (branch.getItemsCount() > 0) {
         throw RelationException(format("нельзя удалить филиал \"{}\", в нём ещё {} изданий", branch.getName(), branch.getItemsCount()));
     }
     string name = branch.getName();
     cout << "Филиал \"" << name << "\" удалён.\n";
-    branches.removeAt(choice - 1);
+    branches.erase(branches.begin() + static_cast<ptrdiff_t>(idx));
     logger.write("REMOVE_BRANCH", format("Филиал «{}»", name));
 }
 
-void saveState(const Collection<Branch>& branches, Logger& logger) {
+void saveState(const BranchList& branches, Logger& logger) {
     DataStorage::save(branches, DATA_FILE);
     cout << "Состояние сохранено в файл " << DATA_FILE << ".\n";
     logger.write("SAVE", "Сохранено в " + DATA_FILE);
 }
 
-void loadState(Collection<Branch>& branches, Logger& logger) {
+void loadState(BranchList& branches, Logger& logger) {
     DataStorage::load(branches, DATA_FILE);
     cout << "Состояние загружено из файла " << DATA_FILE << ".\n";
     logger.write("LOAD", "Загружено из " + DATA_FILE);
 }
 
-void makeReport(const Collection<Branch>& branches, Logger& logger) {
+void makeReport(const BranchList& branches, Logger& logger) {
     ReportWriter::write(branches, REPORT_FILE);
     cout << "Отчёт сформирован: " << REPORT_FILE << ".\n";
     logger.write("REPORT", "Отчёт записан в " + REPORT_FILE);
 }
 
-// Загрузка при запуске: если файла нет, остаются пустые филиалы; если файл повреждён, показываем ошибку
-void loadOnStart(Collection<Branch>& branches, Logger& logger) {
+void runMultiSearch(const BranchList& branches) {
+    cout << "Подстрока в названии (Enter - любая): ";
+    string title;
+    getline(cin, title);
+
+    cout << "Тип (0 - любой, 1 - Книга, 2 - Газета, 3 - Журнал): ";
+    int t = readNumber(cin);
+    if (t < 0 || t > 3) {
+        throw OutOfRangeException("тип фильтра должен быть от 0 до 3");
+    }
+    string typeFilter;
+    if (t == 1) typeFilter = "Книга";
+    else if (t == 2) typeFilter = "Газета";
+    else if (t == 3) typeFilter = "Журнал";
+
+    int minYear = readInt("Год от: ");
+    int maxYear = readInt("Год до: ");
+    if (minYear > maxYear) {
+        throw InvalidDataException("начальный год не может быть больше конечного");
+    }
+
+    LibraryAnalytics::searchByCriteria(branches, title, typeFilter, minYear, maxYear);
+}
+
+void runSorting(const BranchList& branches) {
+    cout << "Сортировать по:\n"
+        << "1. Году выпуска (по возрастанию)\n"
+        << "2. Году выпуска (по убыванию)\n"
+        << "3. Названию (А-Я)\n"
+        << "4. Стоимости утери (по убыванию)\n"
+        << "5. ID (по возрастанию)\n";
+    int mode = readInt("Выберите режим: ");
+    if (mode < 1 || mode > 5) {
+        throw OutOfRangeException("режим сортировки вне диапазона 1..5");
+    }
+    LibraryAnalytics::showSortedItems(branches, mode, CURRENT_YEAR);
+}
+
+void runCounts(const BranchList& branches) {
+    int year = readInt("Введите опорный год для подсчёта: ");
+    LibraryAnalytics::showCountsByCondition(branches, year, CURRENT_YEAR);
+}
+
+void runGrouping(const BranchList& branches) {
+    LibraryAnalytics::showGroupedByType(branches);
+    LibraryAnalytics::showBooksGroupedByAuthor(branches);
+    LibraryAnalytics::showBooksGroupedByGenre(branches);
+}
+
+void loadOnStart(BranchList& branches, Logger& logger) {
     ifstream probe(DATA_FILE);
     if (!probe) {
         cout << "Файл данных " << DATA_FILE << " не найден, начинаем с пустых филиалов.\n";
@@ -356,16 +417,16 @@ void loadOnStart(Collection<Branch>& branches, Logger& logger) {
 }
 
 void printMenu() {
-    cout << "\n========== Сеть библиотек ==========\n";
-    cout << "1. Показать филиалы и издания в них\n";
-    cout << "2. Информация об издании\n";
-    cout << "3. Добавить издание\n";
-    cout << "4. Удалить издание\n";
-    cout << "5. Издания, выпущенные в указанном году и раньше\n";
-    cout << "6. Издания, выпущенные после указанного года\n";
-    cout << "7. Сроки выдачи изданий\n";
-    cout << "8. Книга: успеет ли читатель дочитать\n";
-    cout << "9. Газета: можно ли взять домой\n";
+    cout << "\n========== Сеть библиотек (STL) ==========\n";
+    cout << "1.  Показать филиалы и издания в них\n";
+    cout << "2.  Информация об издании\n";
+    cout << "3.  Добавить издание\n";
+    cout << "4.  Удалить издание\n";
+    cout << "5.  Издания, выпущенные в указанном году и раньше\n";
+    cout << "6.  Издания, выпущенные после указанного года\n";
+    cout << "7.  Сроки выдачи изданий\n";
+    cout << "8.  Книга: успеет ли читатель дочитать\n";
+    cout << "9.  Газета: можно ли взять домой\n";
     cout << "10. Журнал: подходит ли аудитории\n";
     cout << "11. Изменить название издания\n";
     cout << "12. Выплата за утерю издания\n";
@@ -376,11 +437,18 @@ void printMenu() {
     cout << "17. Сохранить состояние в файл\n";
     cout << "18. Загрузить состояние из файла\n";
     cout << "19. Сформировать отчёт\n";
-    cout << "0. Выход\n";
-    cout << "=====================================\n";
+    cout << "--- Аналитика STL ---\n";
+    cout << "20. Поиск по нескольким критериям (copy_if)\n";
+    cout << "21. Сортировка изданий (sort)\n";
+    cout << "22. Мин/Макс характеристики (min_element/max_element)\n";
+    cout << "23. Подсчёт объектов по условиям (count/count_if)\n";
+    cout << "24. Группировка изданий (map)\n";
+    cout << "25. Статистика и уникальные справочники (accumulate/map)\n";
+    cout << "0.  Выход\n";
+    cout << "==========================================\n";
 }
 
-void executeChoice(int choice, Collection<Branch>& branches, Logger& logger) {
+void executeChoice(int choice, BranchList& branches, Logger& logger) {
     switch (choice) {
     case 1: showBranches(branches); break;
     case 2: showItemInfo(branches); break;
@@ -401,13 +469,18 @@ void executeChoice(int choice, Collection<Branch>& branches, Logger& logger) {
     case 17: saveState(branches, logger); break;
     case 18: loadState(branches, logger); break;
     case 19: makeReport(branches, logger); break;
+    case 20: runMultiSearch(branches); break;
+    case 21: runSorting(branches); break;
+    case 22: LibraryAnalytics::showMinMaxStats(branches, CURRENT_YEAR); break;
+    case 23: runCounts(branches); break;
+    case 24: runGrouping(branches); break;
+    case 25: LibraryAnalytics::showStatistics(branches, CURRENT_YEAR); break;
     case 0: cout << "Завершение работы.\n"; break;
     default: cout << "Такого пункта меню нет.\n";
     }
 }
 
-// Один шаг меню: показать меню, выполнить пункт, обработать ошибки
-void runMenuStep(Collection<Branch>& branches, Logger& logger, int& choice) {
+void runMenuStep(BranchList& branches, Logger& logger, int& choice) {
     try {
         printMenu();
         choice = readInt("Выберите пункт меню: ");
@@ -457,15 +530,21 @@ void runMenuStep(Collection<Branch>& branches, Logger& logger, int& choice) {
         cout << "Ошибка библиотеки: " << e.what() << "\n";
         logger.write("ERROR", e.what());
     }
+    catch (const exception& e) {
+        cout << "Непредвиденная ошибка: " << e.what() << "\n";
+    }
+    catch (...) {
+        cout << "Неизвестная ошибка.\n";
+    }
 }
 
 int main() {
     cout << fixed << setprecision(2);
 
-    Collection<Branch> branches;
-    branches.add(make_unique<Branch>(1, "Филиал №1", 10));
-    branches.add(make_unique<Branch>(2, "Филиал №2", 10));
-    branches.add(make_unique<Branch>(3, "Филиал №3", 10));
+    BranchList branches;
+    branches.push_back(make_unique<Branch>(1, "Филиал №1", 10));
+    branches.push_back(make_unique<Branch>(2, "Филиал №2", 10));
+    branches.push_back(make_unique<Branch>(3, "Филиал №3", 10));
 
     Logger logger(LOG_FILE);
     logger.write("START", "Программа запущена");
@@ -477,6 +556,5 @@ int main() {
     } while (choice != 0);
 
     logger.write("EXIT", "Программа завершена");
-
     return 0;
 }
