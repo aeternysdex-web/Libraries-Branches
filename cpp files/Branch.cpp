@@ -4,28 +4,10 @@
 #include "DuplicateException.h"
 #include "ObjectNotFoundException.h"
 #include "InvalidOperationException.h"
-#include <iostream>
+#include <algorithm>
 #include <format>
+#include <iostream>
 using namespace std;
-
-namespace {
-    template <typename T>
-    LibraryItem* findById(Collection<T>& list, int id) {
-        int index = list.findIndex([id](const T& item) { return item.getId() == id; });
-        return list.get(index);
-    }
-
-    template <typename T>
-    bool removeById(Collection<T>& list, int id, const string& branchName) {
-        int index = list.findIndex([id](const T& item) { return item.getId() == id; });
-        if (index == -1) return false;
-
-        const LibraryItem* item = list.get(index);
-        cout << "Удалено: [" << item->getType() << "] \"" << item->getTitle()
-            << "\" из филиала \"" << branchName << "\".\n";
-        return list.removeAt(index);
-    }
-}
 
 Branch::Branch(int branchId, const string& branchName, int branchCapacity)
     : id(branchId), name(branchName), capacity(branchCapacity) {
@@ -38,138 +20,113 @@ void Branch::printLine(const LibraryItem& item) const {
         << item.getTitle() << "\", " << item.getYear() << " г.\n";
 }
 
-
-template <typename T>
-void Branch::printList(const Collection<T>& list) const {
-    for (int i = 0; i < list.getCount(); ++i) {
-        printLine(*list.get(i));
+void Branch::addItem(unique_ptr<LibraryItem> item) {
+    if (!item) {
+        throw InvalidDataException("пустое издание не может быть добавлено");
     }
+    if (isFull()) {
+        throw LimitExceededException(format("филиал \"{}\" переполнен ({}/{})", name, getItemsCount(), capacity));
+    }
+    if (findItemById(item->getId()) != nullptr) {
+        throw DuplicateException(format("издание с ID {} уже есть в филиале \"{}\"", item->getId(), name));
+    }
+
+    // Вставляем в конец своей категории: Книги (0) -> Газеты (1) -> Журналы (2)
+    auto getTypeOrder = [](string_view type) {
+        if (type == "Книга") return 0;
+        if (type == "Газета") return 1;
+        return 2;
+        };
+    int newOrder = getTypeOrder(item->getType());
+    auto pos = find_if(items.begin(), items.end(), [&](const unique_ptr<LibraryItem>& existing) {
+        return getTypeOrder(existing->getType()) > newOrder;
+        });
+    items.insert(pos, std::move(item));
 }
 
-template <typename T>
-int Branch::printUpToYear(const Collection<T>& list, const LibraryItem& ref) const {
-    int count = 0;
-    for (int i = 0; i < list.getCount(); ++i) {
-        const LibraryItem& item = *list.get(i);
-        if (item <= ref) {
-            cout << name << ":";
-            printLine(item);
-            count++;
-        }
+Branch& Branch::operator-=(int itemId) {
+    if (items.empty()) {
+        throw InvalidOperationException(format("нельзя удалить издание: филиал \"{}\" пуст", name));
     }
-    return count;
-}
-
-template <typename T>
-int Branch::printAfterYear(const Collection<T>& list, const LibraryItem& ref) const {
-    int count = 0;
-    for (int i = 0; i < list.getCount(); ++i) {
-        const LibraryItem& item = *list.get(i);
-        if (item > ref) {
-            cout << name << ":";
-            printLine(item);
-            count++;
-        }
+    auto it = find_if(items.begin(), items.end(), [itemId](const unique_ptr<LibraryItem>& item) {
+        return item->getId() == itemId;
+        });
+    if (it == items.end()) {
+        throw ObjectNotFoundException(format("издание с ID {} не найдено в филиале \"{}\"", itemId, name));
     }
-    return count;
+    cout << "Удалено: [" << (*it)->getType() << "] \"" << (*it)->getTitle()
+        << "\" из филиала \"" << name << "\".\n";
+    items.erase(it);
+    return *this;
 }
-
-template <typename T>
-void Branch::printTerms(const Collection<T>& list) const {
-    for (int i = 0; i < list.getCount(); ++i) {
-        const LibraryItem& item = *list.get(i);
-        cout << name << ": [" << item.getType() << "] \"" << item.getTitle()
-            << "\" - срок выдачи " << item.getLoanDays() << " дн.\n";
-    }
-}
-
 
 LibraryItem* Branch::findItemById(int itemId) {
-    LibraryItem* item = findById(books, itemId);
-    if (item == nullptr) item = findById(newspapers, itemId);
-    if (item == nullptr) item = findById(magazines, itemId);
-    return item;
+    auto it = find_if(items.begin(), items.end(), [itemId](const unique_ptr<LibraryItem>& item) {
+        return item->getId() == itemId;
+        });
+    return it != items.end() ? it->get() : nullptr;
+}
+
+const LibraryItem* Branch::findItemById(int itemId) const {
+    auto it = find_if(items.begin(), items.end(), [itemId](const unique_ptr<LibraryItem>& item) {
+        return item->getId() == itemId;
+        });
+    return it != items.end() ? it->get() : nullptr;
 }
 
 bool Branch::isFull() const { return getItemsCount() >= capacity; }
 int Branch::getId() const { return id; }
 string Branch::getName() const { return name; }
 int Branch::getCapacity() const { return capacity; }
+int Branch::getItemsCount() const { return static_cast<int>(items.size()); }
 
-int Branch::getItemsCount() const {
-    return books.getCount() + newspapers.getCount() + magazines.getCount();
+int Branch::countByType(string_view type) const {
+    return static_cast<int>(count_if(items.begin(), items.end(), [type](const unique_ptr<LibraryItem>& item) {
+        return item->getType() == type;
+        }));
 }
 
-const Collection<Book>& Branch::getBooks() const { return books; }
-const Collection<Newspaper>& Branch::getNewspapers() const { return newspapers; }
-const Collection<Magazine>& Branch::getMagazines() const { return magazines; }
+const list<unique_ptr<LibraryItem>>& Branch::getItems() const { return items; }
 
 void Branch::printCatalog() const {
     cout << "=== Филиал \"" << name << "\" (изданий: " << getItemsCount()
         << "/" << capacity << ") ===\n";
-    if (getItemsCount() == 0) {
+    if (items.empty()) {
         cout << "  В филиале нет изданий.\n";
+        return;
     }
-    printList(books);
-    printList(newspapers);
-    printList(magazines);
+    for_each(items.begin(), items.end(), [this](const unique_ptr<LibraryItem>& item) {
+        printLine(*item);
+        });
 }
 
-int Branch::printItemsUpToYear(const LibraryItem& ref) const {
-    return printUpToYear(books, ref) + printUpToYear(newspapers, ref)
-        + printUpToYear(magazines, ref);
+int Branch::printItemsUpToYear(int year) const {
+    int count = 0;
+    for_each(items.begin(), items.end(), [&](const unique_ptr<LibraryItem>& item) {
+        if (item->getYear() <= year) {
+            cout << name << ":";
+            printLine(*item);
+            ++count;
+        }
+        });
+    return count;
 }
 
-int Branch::printItemsAfterYear(const LibraryItem& ref) const {
-    return printAfterYear(books, ref) + printAfterYear(newspapers, ref)
-        + printAfterYear(magazines, ref);
+int Branch::printItemsAfterYear(int year) const {
+    int count = 0;
+    for_each(items.begin(), items.end(), [&](const unique_ptr<LibraryItem>& item) {
+        if (item->getYear() > year) {
+            cout << name << ":";
+            printLine(*item);
+            ++count;
+        }
+        });
+    return count;
 }
 
 void Branch::printLoanTerms() const {
-    printTerms(books);
-    printTerms(newspapers);
-    printTerms(magazines);
-}
-
-Branch& Branch::operator+=(const Book& book) {
-    if (isFull()) {
-        throw LimitExceededException(format("филиал \"{}\" переполнен ({}/{})", name, getItemsCount(), capacity));
-    }
-    if (findItemById(book.getId()) != nullptr) {
-        throw DuplicateException(format("издание с ID {} уже есть в филиале \"{}\"", book.getId(), name));
-    }
-    books.add(make_unique<Book>(book));
-    return *this;
-}
-
-Branch& Branch::operator+=(const Newspaper& paper) {
-    if (isFull()) {
-        throw LimitExceededException(format("филиал \"{}\" переполнен ({}/{})", name, getItemsCount(), capacity));
-    }
-    if (findItemById(paper.getId()) != nullptr) {
-        throw DuplicateException(format("издание с ID {} уже есть в филиале \"{}\"", paper.getId(), name));
-    }
-    newspapers.add(make_unique<Newspaper>(paper));
-    return *this;
-}
-
-Branch& Branch::operator+=(const Magazine& magazine) {
-    if (isFull()) {
-        throw LimitExceededException(format("филиал \"{}\" переполнен ({}/{})", name, getItemsCount(), capacity));
-    }
-    if (findItemById(magazine.getId()) != nullptr) {
-        throw DuplicateException(format("издание с ID {} уже есть в филиале \"{}\"", magazine.getId(), name));
-    }
-    magazines.add(make_unique<Magazine>(magazine));
-    return *this;
-}
-
-Branch& Branch::operator-=(int itemId) {
-    if (getItemsCount() == 0) {
-        throw InvalidOperationException(format("нельзя удалить издание: филиал \"{}\" пуст", name));
-    }
-    if (removeById(books, itemId, name) || removeById(newspapers, itemId, name) || removeById(magazines, itemId, name)) {
-        return *this;
-    }
-    throw ObjectNotFoundException(format("издание с ID {} не найдено в филиале \"{}\"", itemId, name));
+    for_each(items.begin(), items.end(), [this](const unique_ptr<LibraryItem>& item) {
+        cout << name << ": [" << item->getType() << "] \"" << item->getTitle()
+            << "\" - срок выдачи " << item->getLoanDays() << " дн.\n";
+        });
 }
