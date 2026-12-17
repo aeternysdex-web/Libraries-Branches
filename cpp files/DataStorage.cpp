@@ -176,8 +176,8 @@ namespace {
     }
 
     string toAudience(const Reader& reader, const string& text) {
-        const auto& audiences = Magazine::getAudiences();
-        if (find(audiences.begin(), audiences.end(), text) == audiences.end()) {
+        if (const auto& audiences = Magazine::getAudiences();
+            find(audiences.begin(), audiences.end(), text) == audiences.end()) {
             throw FileFormatException(reader.lineNumber,
                 format("целевая аудитория \"{}\" недопустима (дети, подростки, взрослые, пенсионеры)", text));
         }
@@ -237,7 +237,7 @@ namespace {
         for (int i = 0; i < count; ++i) readBranch(reader, loaded);
     }
 
-    Branch& readTargetBranch(const Reader& reader, vector<unique_ptr<Branch>>& loaded, const vector<string>& fields) {
+    Branch& readTargetBranch(const Reader& reader, const vector<unique_ptr<Branch>>& loaded, const vector<string>& fields) {
         int branchId = toPositive(reader, fields[1], "ID филиала");
         Branch* branch = findBranch(loaded, branchId);
         if (branch == nullptr) {
