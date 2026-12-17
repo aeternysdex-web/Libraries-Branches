@@ -8,27 +8,20 @@
 #include "FileOpenException.h"
 #include "FileIOException.h"
 #include "FileFormatException.h"
+#include <algorithm>
 #include <charconv>
-#include <fstream>
-#include <sstream>
 #include <format>
-using namespace std;
+#include <fstream>
+#include <numeric>
+#include <sstream>
+#include <vector>
 
-// Формат файла (поля разделены знаком ;):
-//   LIBRARY_DATA;1
-//   BRANCHES;<число филиалов>
-//   <ID филиала>;<название>;<вместимость>
-//   ITEMS;<число изданий>
-//   BOOK;<ID филиала>;<ID издания>;<название>;<год>;<автор>;<жанр>;<страниц>
-//   NEWSPAPER;<ID филиала>;<ID издания>;<название>;<год>;<выпуск>;<тираж>;<издатель>
-//   MAGAZINE;<ID филиала>;<ID издания>;<название>;<год>;<тематика>;<выпуск>;<аудитория>
+using namespace std;
 
 namespace {
     const char SEPARATOR = ';';
     const string FILE_HEADER = "LIBRARY_DATA";
     const int FORMAT_VERSION = 1;
-
-    // ================= Проверка перед записью =================
 
     void checkText(const string& text, const string& fieldName) {
         const string forbidden = string(1, SEPARATOR) + "\n\r";
@@ -38,89 +31,81 @@ namespace {
         }
     }
 
-    void checkBook(const Book& book) {
-        checkText(book.getTitle(), "название");
-        checkText(book.getAuthor(), "автор");
-        checkText(book.getGenre(), "жанр");
-    }
-
-    void checkNewspaper(const Newspaper& paper) {
-        checkText(paper.getTitle(), "название");
-        checkText(paper.getPublisher(), "издатель");
-    }
-
-    void checkMagazine(const Magazine& magazine) {
-        checkText(magazine.getTitle(), "название");
-        checkText(magazine.getTopic(), "тематика");
-        checkText(magazine.getTargetAudience(), "аудитория");
+    void checkItemText(const LibraryItem& item) {
+        checkText(item.getTitle(), "название");
+        if (const auto* book = dynamic_cast<const Book*>(&item)) {
+            checkText(book->getAuthor(), "автор");
+            checkText(book->getGenre(), "жанр");
+        }
+        else if (const auto* paper = dynamic_cast<const Newspaper*>(&item)) {
+            checkText(paper->getPublisher(), "издатель");
+        }
+        else if (const auto* mag = dynamic_cast<const Magazine*>(&item)) {
+            checkText(mag->getTopic(), "тематика");
+            checkText(mag->getTargetAudience(), "аудитория");
+        }
     }
 
     void checkBranch(const Branch& branch) {
         checkText(branch.getName(), "название филиала");
-        for (int i = 0; i < branch.getBooks().getCount(); ++i) checkBook(*branch.getBooks().get(i));
-        for (int i = 0; i < branch.getNewspapers().getCount(); ++i) checkNewspaper(*branch.getNewspapers().get(i));
-        for (int i = 0; i < branch.getMagazines().getCount(); ++i) checkMagazine(*branch.getMagazines().get(i));
+        for (const auto& item : branch) {
+            checkItemText(*item);
+        }
     }
 
-    void checkAllText(const Collection<Branch>& branches) {
-        for (int i = 0; i < branches.getCount(); ++i) checkBranch(*branches.get(i));
+    void checkAllText(const vector<unique_ptr<Branch>>& branches) {
+        for (const auto& branch : branches) {
+            checkBranch(*branch);
+        }
     }
-
-    // ================= Запись (сериализация) =================
 
     void writeHeader(ostream& out) {
         out << FILE_HEADER << ';' << FORMAT_VERSION << '\n';
     }
 
-    void writeBranches(ostream& out, const Collection<Branch>& branches) {
-        out << "BRANCHES;" << branches.getCount() << '\n';
-        for (int i = 0; i < branches.getCount(); ++i) {
-            const Branch& branch = *branches.get(i);
-            out << branch.getId() << ';' << branch.getName() << ';' << branch.getCapacity() << '\n';
+    void writeBranches(ostream& out, const vector<unique_ptr<Branch>>& branches) {
+        out << "BRANCHES;" << branches.size() << '\n';
+        for (const auto& branch : branches) {
+            out << branch->getId() << ';' << branch->getName() << ';' << branch->getCapacity() << '\n';
         }
     }
 
-    void writeBook(ostream& out, int branchId, const Book& book) {
-        out << "BOOK;" << branchId << ';' << book.getId() << ';' << book.getTitle() << ';'
-            << book.getYear() << ';' << book.getAuthor() << ';' << book.getGenre() << ';'
-            << book.getPageCount() << '\n';
-    }
-
-    void writeNewspaper(ostream& out, int branchId, const Newspaper& paper) {
-        out << "NEWSPAPER;" << branchId << ';' << paper.getId() << ';' << paper.getTitle() << ';'
-            << paper.getYear() << ';' << paper.getIssueNumber() << ';' << paper.getCirculation() << ';'
-            << paper.getPublisher() << '\n';
-    }
-
-    void writeMagazine(ostream& out, int branchId, const Magazine& magazine) {
-        out << "MAGAZINE;" << branchId << ';' << magazine.getId() << ';' << magazine.getTitle() << ';'
-            << magazine.getYear() << ';' << magazine.getTopic() << ';' << magazine.getIssueNumber() << ';'
-            << magazine.getTargetAudience() << '\n';
+    void writeItem(ostream& out, int branchId, const LibraryItem& item) {
+        if (const auto* book = dynamic_cast<const Book*>(&item)) {
+            out << "BOOK;" << branchId << ';' << book->getId() << ';' << book->getTitle() << ';'
+                << book->getYear() << ';' << book->getAuthor() << ';' << book->getGenre() << ';'
+                << book->getPageCount() << '\n';
+        }
+        else if (const auto* paper = dynamic_cast<const Newspaper*>(&item)) {
+            out << "NEWSPAPER;" << branchId << ';' << paper->getId() << ';' << paper->getTitle() << ';'
+                << paper->getYear() << ';' << paper->getIssueNumber() << ';' << paper->getCirculation() << ';'
+                << paper->getPublisher() << '\n';
+        }
+        else if (const auto* magazine = dynamic_cast<const Magazine*>(&item)) {
+            out << "MAGAZINE;" << branchId << ';' << magazine->getId() << ';' << magazine->getTitle() << ';'
+                << magazine->getYear() << ';' << magazine->getTopic() << ';' << magazine->getIssueNumber() << ';'
+                << magazine->getTargetAudience() << '\n';
+        }
     }
 
     void writeBranchItems(ostream& out, const Branch& branch) {
-        for (int i = 0; i < branch.getBooks().getCount(); ++i)
-            writeBook(out, branch.getId(), *branch.getBooks().get(i));
-        for (int i = 0; i < branch.getNewspapers().getCount(); ++i)
-            writeNewspaper(out, branch.getId(), *branch.getNewspapers().get(i));
-        for (int i = 0; i < branch.getMagazines().getCount(); ++i)
-            writeMagazine(out, branch.getId(), *branch.getMagazines().get(i));
+        for (const auto& item : branch) {
+            writeItem(out, branch.getId(), *item);
+        }
     }
 
-    int countItems(const Collection<Branch>& branches) {
-        int total = 0;
-        for (int i = 0; i < branches.getCount(); ++i) total += branches.get(i)->getItemsCount();
-        return total;
+    int countItems(const vector<unique_ptr<Branch>>& branches) {
+        return accumulate(branches.begin(), branches.end(), 0,
+            [](int sum, const unique_ptr<Branch>& b) { return sum + b->getItemsCount(); });
     }
 
-    void writeItems(ostream& out, const Collection<Branch>& branches) {
+    void writeItems(ostream& out, const vector<unique_ptr<Branch>>& branches) {
         out << "ITEMS;" << countItems(branches) << '\n';
-        for (int i = 0; i < branches.getCount(); ++i) writeBranchItems(out, *branches.get(i));
+        for (const auto& branch : branches) {
+            writeBranchItems(out, *branch);
+        }
     }
 
-    // ================= Чтение (десериализация) =================
-
-    // Файл и номер последней прочитанной строки (нужен для сообщений об ошибках)
     struct Reader {
         ifstream& file;
         int lineNumber = 0;
@@ -139,25 +124,27 @@ namespace {
         return line;
     }
 
-    void splitFields(const string& line, Collection<string>& fields) {
+    vector<string> splitFields(const string& line) {
+        vector<string> fields;
         istringstream stream(line);
         string field;
         while (getline(stream, field, SEPARATOR)) {
-            fields.add(make_unique<string>(field));
+            fields.push_back(field);
         }
         if (!line.empty() && line.back() == SEPARATOR) {
-            fields.add(make_unique<string>(""));   // пустое поле в конце строки
+            fields.emplace_back("");
         }
+        return fields;
     }
 
-    void readFields(Reader& reader, Collection<string>& fields) {
-        splitFields(readLine(reader), fields);
+    vector<string> readFields(Reader& reader) {
+        return splitFields(readLine(reader));
     }
 
-    void expectFieldCount(const Reader& reader, const Collection<string>& fields, int expected, const string& what) {
-        if (fields.getCount() != expected) {
+    void expectFieldCount(const Reader& reader, const vector<string>& fields, size_t expected, const string& what) {
+        if (fields.size() != expected) {
             throw FileFormatException(reader.lineNumber,
-                format("запись {}: ожидалось полей {}, найдено {}", what, expected, fields.getCount()));
+                format("запись {}: ожидалось полей {}, найдено {}", what, expected, fields.size()));
         }
     }
 
@@ -189,7 +176,8 @@ namespace {
     }
 
     string toAudience(const Reader& reader, const string& text) {
-        if (text != "дети" && text != "подростки" && text != "взрослые" && text != "пенсионеры") {
+        const auto& audiences = Magazine::getAudiences();
+        if (find(audiences.begin(), audiences.end(), text) == audiences.end()) {
             throw FileFormatException(reader.lineNumber,
                 format("целевая аудитория \"{}\" недопустима (дети, подростки, взрослые, пенсионеры)", text));
         }
@@ -197,12 +185,11 @@ namespace {
     }
 
     int readSectionCount(Reader& reader, const string& sectionName) {
-        Collection<string> fields;
-        readFields(reader, fields);
-        if (fields.getCount() != 2 || *fields.get(0) != sectionName) {
+        auto fields = readFields(reader);
+        if (fields.size() != 2 || fields[0] != sectionName) {
             throw FileFormatException(reader.lineNumber, format("ожидалась строка вида \"{};N\"", sectionName));
         }
-        int count = toInt(reader, *fields.get(1), "количество записей");
+        int count = toInt(reader, fields[1], "количество записей");
         if (count < 0) {
             throw FileFormatException(reader.lineNumber, "количество записей не может быть отрицательным");
         }
@@ -210,52 +197,48 @@ namespace {
     }
 
     void readHeader(Reader& reader) {
-        Collection<string> fields;
-        readFields(reader, fields);
-        if (fields.getCount() != 2 || *fields.get(0) != FILE_HEADER) {
+        auto fields = readFields(reader);
+        if (fields.size() != 2 || fields[0] != FILE_HEADER) {
             throw FileFormatException(reader.lineNumber, "это не файл данных библиотеки (нет заголовка LIBRARY_DATA)");
         }
-        int version = toInt(reader, *fields.get(1), "версия формата");
+        int version = toInt(reader, fields[1], "версия формата");
         if (version != FORMAT_VERSION) {
             throw FileFormatException(reader.lineNumber, format("неподдерживаемая версия формата: {}", version));
         }
     }
 
-    Branch* findBranch(const Collection<Branch>& branches, int id) {
-        for (int i = 0; i < branches.getCount(); ++i) {
-            if (branches.get(i)->getId() == id) return branches.get(i);
-        }
-        return nullptr;
+    Branch* findBranch(const vector<unique_ptr<Branch>>& branches, int id) {
+        auto it = find_if(branches.begin(), branches.end(), [id](const unique_ptr<Branch>& b) {
+            return b->getId() == id;
+            });
+        return it != branches.end() ? it->get() : nullptr;
     }
 
-    bool itemIdExists(const Collection<Branch>& branches, int id) {
-        for (int i = 0; i < branches.getCount(); ++i) {
-            if (branches.get(i)->findItemById(id) != nullptr) return true;
-        }
-        return false;
+    bool itemIdExists(const vector<unique_ptr<Branch>>& branches, int id) {
+        return any_of(branches.begin(), branches.end(), [id](const unique_ptr<Branch>& b) {
+            return b->findItemById(id) != nullptr;
+            });
     }
 
-    void readBranch(Reader& reader, Collection<Branch>& loaded) {
-        Collection<string> fields;
-        readFields(reader, fields);
+    void readBranch(Reader& reader, vector<unique_ptr<Branch>>& loaded) {
+        auto fields = readFields(reader);
         expectFieldCount(reader, fields, 3, "филиала");
-        int id = toPositive(reader, *fields.get(0), "ID филиала");
-        string name = toText(reader, *fields.get(1), "название филиала");
-        int capacity = toPositive(reader, *fields.get(2), "вместимость");
+        int id = toPositive(reader, fields[0], "ID филиала");
+        string name = toText(reader, fields[1], "название филиала");
+        int capacity = toPositive(reader, fields[2], "вместимость");
         if (findBranch(loaded, id) != nullptr) {
             throw FileFormatException(reader.lineNumber, format("филиал с ID {} уже есть в файле", id));
         }
-        loaded.add(make_unique<Branch>(id, name, capacity));
+        loaded.push_back(make_unique<Branch>(id, name, capacity));
     }
 
-    void readBranches(Reader& reader, Collection<Branch>& loaded) {
+    void readBranches(Reader& reader, vector<unique_ptr<Branch>>& loaded) {
         int count = readSectionCount(reader, "BRANCHES");
         for (int i = 0; i < count; ++i) readBranch(reader, loaded);
     }
 
-    // Связь: издание хранит ID филиала, по нему находим филиал среди уже загруженных
-    Branch& readTargetBranch(const Reader& reader, Collection<Branch>& loaded, const Collection<string>& fields) {
-        int branchId = toPositive(reader, *fields.get(1), "ID филиала");
+    Branch& readTargetBranch(const Reader& reader, vector<unique_ptr<Branch>>& loaded, const vector<string>& fields) {
+        int branchId = toPositive(reader, fields[1], "ID филиала");
         Branch* branch = findBranch(loaded, branchId);
         if (branch == nullptr) {
             throw FileFormatException(reader.lineNumber,
@@ -264,69 +247,67 @@ namespace {
         return *branch;
     }
 
-    int readItemId(const Reader& reader, const Collection<Branch>& loaded, const Collection<string>& fields) {
-        int id = toPositive(reader, *fields.get(2), "ID издания");
+    int readItemId(const Reader& reader, const vector<unique_ptr<Branch>>& loaded, const vector<string>& fields) {
+        int id = toPositive(reader, fields[2], "ID издания");
         if (itemIdExists(loaded, id)) {
             throw FileFormatException(reader.lineNumber, format("издание с ID {} уже есть в сети", id));
         }
         return id;
     }
 
-    void parseBook(const Reader& reader, const Collection<string>& fields, Collection<Branch>& loaded) {
+    void parseBook(const Reader& reader, const vector<string>& fields, vector<unique_ptr<Branch>>& loaded) {
         expectFieldCount(reader, fields, 8, "книги");
         Branch& branch = readTargetBranch(reader, loaded, fields);
         int id = readItemId(reader, loaded, fields);
-        string title = toText(reader, *fields.get(3), "название");
-        int year = toPositive(reader, *fields.get(4), "год издания");
-        string author = toText(reader, *fields.get(5), "автор");
-        string genre = toText(reader, *fields.get(6), "жанр");
-        int pages = toPositive(reader, *fields.get(7), "количество страниц");
+        string title = toText(reader, fields[3], "название");
+        int year = toPositive(reader, fields[4], "год издания");
+        string author = toText(reader, fields[5], "автор");
+        string genre = toText(reader, fields[6], "жанр");
+        int pages = toPositive(reader, fields[7], "количество страниц");
         branch += Book(id, title, year, author, genre, pages);
     }
 
-    void parseNewspaper(const Reader& reader, const Collection<string>& fields, Collection<Branch>& loaded) {
+    void parseNewspaper(const Reader& reader, const vector<string>& fields, vector<unique_ptr<Branch>>& loaded) {
         expectFieldCount(reader, fields, 8, "газеты");
         Branch& branch = readTargetBranch(reader, loaded, fields);
         int id = readItemId(reader, loaded, fields);
-        string title = toText(reader, *fields.get(3), "название");
-        int year = toPositive(reader, *fields.get(4), "год издания");
-        int issue = toPositive(reader, *fields.get(5), "номер выпуска");
-        int circulation = toPositive(reader, *fields.get(6), "тираж");
-        string publisher = toText(reader, *fields.get(7), "издатель");
+        string title = toText(reader, fields[3], "название");
+        int year = toPositive(reader, fields[4], "год издания");
+        int issue = toPositive(reader, fields[5], "номер выпуска");
+        int circulation = toPositive(reader, fields[6], "тираж");
+        string publisher = toText(reader, fields[7], "издатель");
         branch += Newspaper(id, title, year, issue, circulation, publisher);
     }
 
-    void parseMagazine(const Reader& reader, const Collection<string>& fields, Collection<Branch>& loaded) {
+    void parseMagazine(const Reader& reader, const vector<string>& fields, vector<unique_ptr<Branch>>& loaded) {
         expectFieldCount(reader, fields, 8, "журнала");
         Branch& branch = readTargetBranch(reader, loaded, fields);
         int id = readItemId(reader, loaded, fields);
-        string title = toText(reader, *fields.get(3), "название");
-        int year = toPositive(reader, *fields.get(4), "год издания");
-        string topic = toText(reader, *fields.get(5), "тематика");
-        int issue = toPositive(reader, *fields.get(6), "номер выпуска");
-        string audience = toAudience(reader, *fields.get(7));
+        string title = toText(reader, fields[3], "название");
+        int year = toPositive(reader, fields[4], "год издания");
+        string topic = toText(reader, fields[5], "тематика");
+        int issue = toPositive(reader, fields[6], "номер выпуска");
+        string audience = toAudience(reader, fields[7]);
         branch += Magazine(id, title, year, topic, issue, audience);
     }
 
-    void readItem(Reader& reader, Collection<Branch>& loaded) {
-        Collection<string> fields;
-        readFields(reader, fields);
-        if (fields.getCount() == 0) {
+    void readItem(Reader& reader, vector<unique_ptr<Branch>>& loaded) {
+        auto fields = readFields(reader);
+        if (fields.empty()) {
             throw FileFormatException(reader.lineNumber, "пустая строка вместо записи об издании");
         }
-        const string& type = *fields.get(0);
+        const string& type = fields[0];
         if (type == "BOOK") parseBook(reader, fields, loaded);
         else if (type == "NEWSPAPER") parseNewspaper(reader, fields, loaded);
         else if (type == "MAGAZINE") parseMagazine(reader, fields, loaded);
         else throw FileFormatException(reader.lineNumber, format("неизвестный тип записи \"{}\"", type));
     }
 
-    void readItems(Reader& reader, Collection<Branch>& loaded) {
+    void readItems(Reader& reader, vector<unique_ptr<Branch>>& loaded) {
         int count = readSectionCount(reader, "ITEMS");
         for (int i = 0; i < count; ++i) readItem(reader, loaded);
     }
 
-    // После последней записи в файле ничего лишнего (кроме пустых строк) быть не должно
     void checkNoExtraData(Reader& reader) {
         string line;
         while (getline(reader.file, line)) {
@@ -341,8 +322,8 @@ namespace {
     }
 }
 
-void DataStorage::save(const Collection<Branch>& branches, const string& fileName) {
-    checkAllText(branches);   // до открытия файла: при ошибке старый файл не затирается
+void DataStorage::save(const vector<unique_ptr<Branch>>& branches, const string& fileName) {
+    checkAllText(branches);
 
     ofstream file(fileName);
     if (!file) {
@@ -358,14 +339,14 @@ void DataStorage::save(const Collection<Branch>& branches, const string& fileNam
     }
 }
 
-void DataStorage::load(Collection<Branch>& branches, const string& fileName) {
+void DataStorage::load(vector<unique_ptr<Branch>>& branches, const string& fileName) {
     ifstream file(fileName);
     if (!file) {
         throw FileOpenException(format("не удалось открыть файл \"{}\" для чтения", fileName));
     }
 
     Reader reader{ file };
-    Collection<Branch> loaded;   // грузим во временную коллекцию
+    vector<unique_ptr<Branch>> loaded;
     try {
         readHeader(reader);
         readBranches(reader, loaded);
@@ -382,5 +363,5 @@ void DataStorage::load(Collection<Branch>& branches, const string& fileName) {
         throw FileFormatException(reader.lineNumber, e.what());
     }
 
-    branches.swap(loaded);       // подменяем данные только после полной успешной загрузки
+    branches.swap(loaded);
 }
