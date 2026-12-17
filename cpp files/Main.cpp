@@ -4,6 +4,8 @@
 #include <iomanip>
 #include <iostream>
 #include <memory>
+#include <new>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include "Book.h"
@@ -318,7 +320,7 @@ void deleteBranch(BranchList& branches, Logger& logger) {
     if (choice < 1 || choice > static_cast<int>(branches.size())) {
         throw OutOfRangeException(format("номер филиала {} вне диапазона 1..{}", choice, branches.size()));
     }
-    size_t idx = static_cast<size_t>(choice - 1);
+    auto idx = static_cast<size_t>(choice - 1);
     const Branch& branch = *branches[idx];
     if (branch.getItemsCount() > 0) {
         throw RelationException(format("нельзя удалить филиал \"{}\", в нём ещё {} изданий", branch.getName(), branch.getItemsCount()));
@@ -530,8 +532,14 @@ void runMenuStep(BranchList& branches, Logger& logger, int& choice) {
         cout << "Ошибка библиотеки: " << e.what() << "\n";
         logger.write("ERROR", e.what());
     }
-    catch (const exception& e) {
-        cout << "Непредвиденная ошибка: " << e.what() << "\n";
+    catch (const bad_alloc& e) {
+        cout << "Недостаточно памяти: " << e.what() << "\n";
+    }
+    catch (const logic_error& e) {
+        cout << "Внутренняя ошибка программы: " << e.what() << "\n";
+    }
+    catch (const runtime_error& e) {
+        cout << "Ошибка во время выполнения: " << e.what() << "\n";
     }
     catch (...) {
         cout << "Неизвестная ошибка.\n";
