@@ -1,11 +1,11 @@
 #pragma once
 #include <string>
 #include "Branch.h"
-#include "Collection.h"
+#include <memory>
+#include <vector>
 
-// Файл базы данных сериализ. + десериализ.
 class DataStorage {
 public:
-    static void save(const Collection<Branch>& branches, const std::string& fileName);
-    static void load(Collection<Branch>& branches, const std::string& fileName);
+	static void save(const std::vector<std::unique_ptr<Branch>>& branches, const std::string& fileName);
+	static void load(std::vector<std::unique_ptr<Branch>>& branches, const std::string& fileName);
 };
