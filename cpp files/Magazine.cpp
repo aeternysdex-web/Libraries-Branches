@@ -1,7 +1,6 @@
 #include "Magazine.h"
 #include "InvalidDataException.h"
 #include "OutOfRangeException.h"
-#include "Collection.h"
 #include <format>
 using namespace std;
 
@@ -62,19 +61,23 @@ bool Magazine::suitableFor(string_view audience) const {
     return targetAudience == audience;
 }
 
-string Magazine::chooseAudience(istream& in) {
-    Collection<string> audiences;
-    audiences.add(make_unique<string>("дети"));
-    audiences.add(make_unique<string>("подростки"));
-    audiences.add(make_unique<string>("взрослые"));
-    audiences.add(make_unique<string>("пенсионеры"));
+const array<string_view, 4>& Magazine::getAudiences() {
+    static constexpr array<string_view, 4> audiences = {
+        "дети", "подростки", "взрослые", "пенсионеры" 
+    };
+    return audiences;
+}
 
+string Magazine::chooseAudience(istream& in) {
+    const auto& audiences = getAudiences();
     cout << "Целевая аудитория:\n";
-    audiences.print(cout);
+    for (size_t i = 0; i < audiences.size(); ++i) {
+        cout << i + 1 << ". " << audiences[i] << "\n";
+    }
     cout << "Выберите номер: ";
     int number = readNumber(in);
-    if (number < 1 || number > audiences.getCount()) {
-        throw OutOfRangeException(format("номер аудитории {} вне диапазона 1..{}", number, audiences.getCount()));
+    if (number<1 || number>static_cast<int>(audiences.size())) {
+        throw OutOfRangeException(format("номер аудитории {} вне диапазона 1..{}", number, audiences.size()));
     }
-    return *audiences.get(number - 1);
+    return string(audiences[static_cast<size_t>(number - 1)]);
 }
