@@ -4,6 +4,7 @@
 #include "Magazine.h"
 #include "Newspaper.h"
 #include <algorithm>
+#include <functional>
 #include <iostream>
 #include <iterator>
 #include <map>
@@ -51,7 +52,7 @@ void LibraryAnalytics::searchByCriteria(const vector<unique_ptr<Branch>>& branch
     cout << "\n--- Результаты поиска по критериям ---\n";
     auto all = collectAllItems(branches);
 
-    auto matches = filterPointers(all, [&](const LibraryItem* item) {
+    auto matches = filterPointers(all, [&titleSubstring, &typeFilter, minYear, maxYear](const LibraryItem* item) {
         bool okTitle = titleSubstring.empty() || item->getTitle().find(titleSubstring) != string::npos;
         bool okType = typeFilter.empty() || item->getType() == typeFilter;
         bool okYear = item->getYear() >= minYear && item->getYear() <= maxYear;
@@ -200,7 +201,7 @@ void LibraryAnalytics::showCountsByCondition(const vector<unique_ptr<Branch>>& b
 
 void LibraryAnalytics::showGroupedByType(const vector<unique_ptr<Branch>>& branches) {
     cout << "\n--- Группировка изданий по типу (std::map) ---\n";
-    map<string, vector<const LibraryItem*>> byType;
+    map<string, vector<const LibraryItem*>, less<>> byType;
 
     auto all = collectAllItems(branches);
     for_each(all.begin(), all.end(), [&byType](const LibraryItem* item) {
@@ -221,7 +222,7 @@ void LibraryAnalytics::showGroupedByType(const vector<unique_ptr<Branch>>& branc
 
 void LibraryAnalytics::showBooksGroupedByAuthor(const vector<unique_ptr<Branch>>& branches) {
     cout << "\n--- Группировка книг по авторам (std::map) ---\n";
-    map<string, vector<const Book*>> byAuthor;
+    map<string, vector<const Book*>, less<>> byAuthor;
 
     auto books = collectAllBooks(branches);
     for_each(books.begin(), books.end(), [&byAuthor](const Book* book) {
@@ -242,7 +243,7 @@ void LibraryAnalytics::showBooksGroupedByAuthor(const vector<unique_ptr<Branch>>
 
 void LibraryAnalytics::showBooksGroupedByGenre(const vector<unique_ptr<Branch>>& branches) {
     cout << "\n--- Группировка книг по жанрам (std::map) ---\n";
-    map<string, vector<const Book*>> byGenre;
+    map<string, vector<const Book*>, less<>> byGenre;
 
     auto books = collectAllBooks(branches);
     for_each(books.begin(), books.end(), [&byGenre](const Book* book) {
@@ -267,7 +268,7 @@ void LibraryAnalytics::showStatistics(const vector<unique_ptr<Branch>>& branches
 
     int totalCapacity = accumulate(branches.begin(), branches.end(), 0,
         [](int sum, const unique_ptr<Branch>& b) { return sum + b->getCapacity(); });
-    int totalItems = static_cast<int>(items.size());
+    auto totalItems = static_cast<int>(items.size());
     double fillPercent = totalCapacity > 0 ? (100.0 * totalItems / totalCapacity) : 0.0;
 
     cout << "Филиалов: " << branches.size() << "\n";
@@ -296,8 +297,8 @@ void LibraryAnalytics::showStatistics(const vector<unique_ptr<Branch>>& branches
     }
 
     // Статистика по уникальным авторам и жанрам (в алфавитном порядке благодаря std::map)
-    map<string, int> authorCounts;
-    map<string, int> genreCounts;
+    map<string, int, less<>> authorCounts;
+    map<string, int, less<>> genreCounts;
     for_each(books.begin(), books.end(), [&](const Book* b) {
         ++authorCounts[b->getAuthor()];
         ++genreCounts[b->getGenre()];
